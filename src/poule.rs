@@ -2,10 +2,11 @@ use serde::Deserialize;
 use serde::Serialize;
 use std::collections::HashMap;
 
+use crate::client::Client;
 use crate::club::Club;
+use crate::error::FfttError;
 use crate::tour::Rencontres;
 use crate::tour::Tour;
-use crate::API;
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct Poule {
@@ -63,19 +64,13 @@ pub struct Classements {
 
 impl Poule {
     /// retourne les tours de la poule
-    pub async fn get_tours(&self) -> Vec<(u8, Tour)> {
-        let request_url = format!(
-            "{API}/proxy/xml_result_equ.php?force=1&D1={}&cx_poule={}",
-            self.division, self.numero
-        );
-        log::debug!("Appel API: {request_url}");
-        let response = reqwest::get(&request_url)
-            .await
-            .expect("Impossible de récupérer la poule")
-            .text()
-            .await
-            .unwrap();
-        let rencontres: Rencontres = quick_xml::de::from_str(&response).unwrap();
+    pub async fn get_tours(&self, client: &Client) -> Result<Vec<(u8, Tour)>, FfttError> {
+        let rencontres: Rencontres = client
+            .get_xml(&format!(
+                "/proxy/xml_result_equ.php?force=1&D1={}&cx_poule={}",
+                self.division, self.numero
+            ))
+            .await?;
         let mut tours_hashed: HashMap<u8, Tour> = HashMap::new();
         for r in &rencontres.rencontres {
             match tours_hashed.get_mut(&r.tour) {
@@ -96,40 +91,30 @@ impl Poule {
                 }
             }
         }
-        //println!("{:?}", htours);
-        let mut tours = Vec::new();
-        for i in 1..=u8::try_from(tours_hashed.len()).expect("This number should be a u8") {
-            tours.push((i, tours_hashed[&i].clone()));
-        }
+        let mut tours: Vec<(u8, Tour)> = tours_hashed.into_iter().collect();
         tours.sort_by_key(|x| x.0);
-        tours
+        Ok(tours)
     }
 
     /// retourne les classements des équipes de la poule
-    pub async fn classement(&self) -> Vec<Classement> {
-        let request_url = format!(
-            "{API}/proxy/xml_result_equ.php?force=1&action=classement&D1={}&cx_poule={}",
-            self.division, self.numero
-        );
-        log::debug!("Appel API: {request_url}");
-        let response = reqwest::get(&request_url)
-            .await
-            .expect("Impossible de récupérer le classement de la poule")
-            .text()
-            .await
-            .unwrap();
-        let classement: Classements = quick_xml::de::from_str(&response).unwrap();
-        classement.classements
+    pub async fn classement(&self, client: &Client) -> Result<Vec<Classement>, FfttError> {
+        let classements: Classements = client
+            .get_xml(&format!(
+                "/proxy/xml_result_equ.php?force=1&action=classement&D1={}&cx_poule={}",
+                self.division, self.numero
+            ))
+            .await?;
+        Ok(classements.classements)
     }
 
     /// retourne les clubs représentés dans la poule
-    pub async fn get_clubs(&self) -> Vec<Club> {
-        let classements = self.classement().await;
+    pub async fn get_clubs(&self, client: &Client) -> Result<Vec<Club>, FfttError> {
+        let classements = self.classement(client).await?;
         let mut clubs: Vec<Club> = vec![];
         for c in classements {
-            let club = Club::new(&c.numero).await;
+            let club = Club::new(client, &c.numero).await?;
             clubs.push(club);
         }
-        clubs
+        Ok(clubs)
     }
 }

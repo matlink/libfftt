@@ -4,6 +4,7 @@ use std::str::FromStr;
 use std::{cmp::Ordering, fmt};
 
 use super::{DEBSAISON_JOUR, DEBSAISON_MOIS, MISAISON_JOUR, MISAISON_MOIS};
+use crate::error::FfttError;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Date {
@@ -13,15 +14,19 @@ pub struct Date {
 }
 
 impl FromStr for Date {
-    type Err = ();
+    type Err = FfttError;
 
-    /// Crée une date à partir de la chaîne au format JJ/MM/AA
+    /// Crée une date à partir de la chaîne au format JJ/MM/AAAA
     fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let invalid = || FfttError::InvalidDate(s.to_string());
         let splitted: Vec<&str> = s.split('/').collect();
+        if splitted.len() != 3 {
+            return Err(invalid());
+        }
         Ok(Date {
-            jour: splitted[0].parse().expect("Le jour doit être un nombre"),
-            mois: splitted[1].parse().expect("Le mois doit être un nombre"),
-            annee: splitted[2].parse().expect("L'année doit être un nombre"),
+            jour: splitted[0].parse().map_err(|_| invalid())?,
+            mois: splitted[1].parse().map_err(|_| invalid())?,
+            annee: splitted[2].parse().map_err(|_| invalid())?,
         })
     }
 }
@@ -32,7 +37,7 @@ impl<'de> Deserialize<'de> for Date {
         D: Deserializer<'de>,
     {
         let s: &str = Deserialize::deserialize(deserializer)?;
-        Ok(Date::from_str(s).unwrap())
+        Date::from_str(s).map_err(serde::de::Error::custom)
     }
 }
 
@@ -87,13 +92,16 @@ impl Date {
         Date { annee, mois, jour }
     }
     /// Retourne la date d'aujourd'hui
-    pub fn now() -> Date {
+    pub fn now() -> Result<Date, FfttError> {
         let now = Local::now();
-        Date {
-            annee: u16::try_from(now.year()).expect("Year must be a u16 number"),
-            mois: u8::try_from(now.month()).expect("Month must be a u8 number"),
-            jour: u8::try_from(now.day()).expect("Day must be a u8 number"),
-        }
+        Ok(Date {
+            annee: u16::try_from(now.year())
+                .map_err(|_| FfttError::InvalidDate(format!("année invalide : {}", now.year())))?,
+            mois: u8::try_from(now.month())
+                .map_err(|_| FfttError::InvalidDate(format!("mois invalide : {}", now.month())))?,
+            jour: u8::try_from(now.day())
+                .map_err(|_| FfttError::InvalidDate(format!("jour invalide : {}", now.day())))?,
+        })
     }
 
     /// Retourne si la date appartient à la phase 2
@@ -110,7 +118,6 @@ impl Date {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Instant;
 
     #[test]
     fn test_phase2() {
@@ -143,6 +150,15 @@ mod tests {
     }
 
     #[test]
+    fn test_from_str_invalide() {
+        assert!("29/11/2024".parse::<Date>().is_ok());
+        assert!("29-11-2024".parse::<Date>().is_err());
+        assert!("29/11".parse::<Date>().is_err());
+        assert!("abc".parse::<Date>().is_err());
+        assert!("29/11/abcd".parse::<Date>().is_err());
+    }
+
+    #[test]
     fn test_order() {
         let d_1 = Date::new(2023, 1, 1);
         let d_2 = Date::new(2023, 1, 2);
@@ -156,16 +172,5 @@ mod tests {
         let d_1 = Date::new(2023, 1, 1);
         let d_2 = Date::new(2022, 12, 31);
         assert!(d_1 > d_2);
-    }
-
-    #[test]
-    fn bench_order() {
-        let d_1 = Date::new(2023, 1, 1);
-        let d_2 = Date::new(2023, 1, 31);
-        let before = Instant::now();
-        for _ in 1..1_000_000_000 {
-            assert!(d_1 < d_2);
-        }
-        println!("Elapsed time: {:.2?}", before.elapsed());
     }
 }

@@ -49,11 +49,9 @@ where
     let numero = s
         .split('°')
         .last()
-        .expect("Numéro de tour manquant")
-        .split(' ')
-        .next()
-        .unwrap()
+        .and_then(|part| part.split(' ').next())
+        .ok_or_else(|| serde::de::Error::custom("numéro de tour manquant"))?
         .parse()
-        .unwrap();
+        .map_err(|_| serde::de::Error::custom("numéro de tour invalide"))?;
     Ok(numero)
 }

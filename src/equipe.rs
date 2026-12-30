@@ -31,24 +31,19 @@ where
     D: Deserializer<'de>,
 {
     let s: &str = Deserialize::deserialize(deserializer)?;
-    let s = s.to_string();
     let fields: Vec<&str> = s.split('&').collect();
     let division = fields
         .iter()
         .filter(|x| x.starts_with("D1"))
         .last()
-        .unwrap()
-        .split('=')
-        .last()
-        .unwrap();
+        .and_then(|x| x.split('=').last())
+        .ok_or_else(|| serde::de::Error::custom("division absente de liendivision"))?;
     let cx_poule = fields
         .iter()
         .filter(|x| x.starts_with("cx_poule"))
         .last()
-        .unwrap()
-        .split('=')
-        .last()
-        .unwrap();
+        .and_then(|x| x.split('=').last())
+        .ok_or_else(|| serde::de::Error::custom("cx_poule absent de liendivision"))?;
     Ok(Poule {
         division: division.to_string(),
         numero: cx_poule.to_string(),

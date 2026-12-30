@@ -33,35 +33,24 @@ impl Add for Partie {
 impl Partie {
     /// la somme d'un ensemble de parties
     pub fn sum_parties(parties: &[Partie]) -> Partie {
-        parties.iter().fold(
-            Partie {
-                processed: 0,
-                num_matchs: 0,
-                ex: 0.0,
-                journees: Vec::new(),
-            },
-            |x, y| x + y.clone(),
-        )
+        parties.iter().fold(Partie::default(), |x, y| x + y.clone())
     }
 
     /// regroupe les journées d'une partie
-    pub fn regrouper_journees(mut self) -> Option<Partie> {
-        let mut journees: Vec<Journee> = Vec::new();
+    pub fn regrouper_journees(mut self) -> Partie {
         self.journees.sort();
+        let mut journees: Vec<Journee> = Vec::new();
         for j in &self.journees {
-            match journees.len() {
-                0 => journees.push(j.clone()),
-                _ => {
-                    if j.date == journees.last()?.date {
-                        let autre_journee = journees.pop()?;
+            match journees.last() {
+                Some(last) if last.date == j.date => {
+                    if let Some(autre_journee) = journees.pop() {
                         journees.push(autre_journee + j.clone());
-                    } else {
-                        journees.push(j.clone());
                     }
                 }
+                _ => journees.push(j.clone()),
             }
         }
         self.journees = journees;
-        Some(self)
+        self
     }
 }
