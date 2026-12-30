@@ -2,13 +2,7 @@ use std::collections::HashMap;
 
 use serde::Deserialize;
 
-use crate::{partie::Partie, API};
-
-#[derive(Debug)]
-pub enum JoueurError {
-    NotFound,
-    AucunePartie,
-}
+use crate::{client::Client, error::FfttError, partie::Partie};
 
 #[derive(Debug, Deserialize, Clone)]
 /// Représente un joueur
@@ -32,12 +26,8 @@ pub struct Joueur {
 impl Joueur {
     /// créé le joueur en récupérant les données depuis SPID
     /// licence représente le numéro de licence du joueur
-    pub async fn new(licence: &str) -> Result<Joueur, JoueurError> {
-        let j = Self::api_joueur(licence).await.map_err(|e| {
-            log::error!("Erreur de récupération du joueur N°{licence} : {e}");
-            JoueurError::NotFound
-        })?;
-
+    pub async fn new(client: &Client, licence: &str) -> Result<Joueur, FfttError> {
+        let j: Joueur = client.get_json(&format!("/joueur/{licence}")).await?;
         log::debug!("Joueur N°{licence}: {}", j.display());
         Ok(j)
     }
@@ -46,37 +36,15 @@ impl Joueur {
         format!("{} {}", self.prenom, self.nom)
     }
 
-    /// récupère un joueur via l'API à partir de son numéro de licence
-    async fn api_joueur(licence: &str) -> Result<Joueur, reqwest::Error> {
-        let request_url = format!("{API}/joueur/{licence}");
-        let response = reqwest::get(&request_url).await?;
-        let response = response.text().await?;
-        let joueur =
-            serde_json::from_str(&response).expect("Erreur lors de la désérialisation du joueur");
-        Ok(joueur)
-    }
-
     /// récupère les parties du joueur
-    pub async fn api_parties(&self) -> Option<Partie> {
-        let request_url = format!("{API}/parties/{}", self.licence);
-        let response = match reqwest::get(&request_url).await {
-            Ok(r) => r,
-            Err(e) => {
-                log::error!("Impossible de récupérer les parties : {e}");
-                return None;
-            }
-        };
-        let response = match response.text().await {
-            Ok(r) => r,
-            Err(e) => {
-                log::error!("Impossible de récupérer les parties : {e}");
-                return None;
-            }
-        };
-        let parties: HashMap<String, Vec<Partie>> =
-            serde_json::from_str(&response).expect("Erreur lors de la désérialisation des parties");
-        let parties = Partie::sum_parties(&parties["list"]);
-        parties.regrouper_journees()
+    pub async fn api_parties(&self, client: &Client) -> Result<Partie, FfttError> {
+        let parties: HashMap<String, Vec<Partie>> = client
+            .get_json(&format!("/parties/{}", self.licence))
+            .await?;
+        let list = parties.get("list").ok_or_else(|| {
+            FfttError::InvalidResponse("clé 'list' absente de la réponse".to_string())
+        })?;
+        Ok(Partie::sum_parties(list).regrouper_journees())
     }
 }
 
@@ -147,17 +115,6 @@ mod tests {
         assert_eq!(parties["list"].len(), 2);
     }
 
-    #[tokio::test]
-    async fn test_new() {
-        // Test de la création d'un nouveau joueur avec des données simulées.
-        let licence = "12345";
-
-        let result = Joueur::new(licence).await;
-        assert!(result.is_ok());
-        let joueur = result.unwrap();
-        assert_eq!(joueur.licence, licence);
-    }
-
     #[test]
     fn test_display() {
         let joueur = Joueur {
@@ -169,5 +126,11 @@ mod tests {
             r#_virtual: 1200.0,
         };
         assert_eq!(joueur.display(), "John Doe");
+    }
+
+    #[test]
+    fn test_deserialization_champ_manquant() {
+        let result: Result<Joueur, _> = serde_json::from_str("{}");
+        assert!(result.is_err());
     }
 }

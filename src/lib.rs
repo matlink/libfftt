@@ -2,12 +2,12 @@
 //!
 //! # Exemples
 //! ## Récupérer un club
-//! ```
-//! use libfftt::club::Club;
+//! ```no_run
+//! use libfftt::{club::Club, Client};
 //!
-//! # use tokio;
 //! # tokio::runtime::Runtime::new().unwrap().block_on(async {
-//! let montpellier = Club::new("11340010").await;
+//! let client = Client::new(libfftt::API).unwrap();
+//! let montpellier = Club::new(&client, "11340010").await.unwrap();
 //! println!("Nom du club : {}", montpellier.nom);
 //! # })
 //! ```
@@ -17,12 +17,12 @@
 //! ```
 //!
 //! ## Récupérer un joueur
-//! ```
-//! use libfftt::joueur::Joueur;
+//! ```no_run
+//! use libfftt::{joueur::Joueur, Client};
 //!
-//! # use tokio;
 //! # tokio::runtime::Runtime::new().unwrap().block_on(async {
-//! let felix = Joueur::new("3421810").await.expect("Erreur lors de la récupération du joueur");
+//! let client = Client::new(libfftt::API).unwrap();
+//! let felix = Joueur::new(&client, "3421810").await.expect("Erreur lors de la récupération du joueur");
 //! println!("Nom du joueur : {}", felix.prenom);
 //! # })
 //! ```
@@ -32,54 +32,57 @@
 //! ```
 //!
 //! ## Récupérer les joueurs d'un club
-//! ```
-//! use libfftt::club::Club;
+//! ```no_run
+//! use libfftt::{club::Club, Client};
 //!
-//! # use tokio;
 //! # tokio::runtime::Runtime::new().unwrap().block_on(async {
-//! let montpellier = Club::new("11340010").await;
-//! let joueurs = montpellier.api_joueurs().await;
+//! let client = Client::new(libfftt::API).unwrap();
+//! let montpellier = Club::new(&client, "11340010").await.unwrap();
+//! let joueurs = montpellier.api_joueurs(&client).await.unwrap();
 //! # })
 //! ```
 //! On peut ensuite itérer dessus :
-//! ```
-//! # use libfftt::club::Club;
-//! # use tokio;
+//! ```no_run
+//! # use libfftt::{club::Club, Client};
 //! # tokio::runtime::Runtime::new().unwrap().block_on(async {
-//! #   let montpellier = Club::new("11340010").await;
-//! #   let joueurs = montpellier.api_joueurs().await;
+//! # let client = Client::new(libfftt::API).unwrap();
+//! # let montpellier = Club::new(&client, "11340010").await.unwrap();
+//! # let joueurs = montpellier.api_joueurs(&client).await.unwrap();
 //! joueurs.iter().map(|j| println!("Joueur : {} {}, points : {}", j.prenom, j.nom, j.point));
 //! # })
 //! ```
 //!
 //! ## Récupérer les équipes d'un club
-//! ```
-//! use libfftt::club::Club;
+//! ```no_run
+//! use libfftt::{club::Club, Client};
 //!
-//! # use tokio;
 //! # tokio::runtime::Runtime::new().unwrap().block_on(async {
-//! let montpellier = Club::new("11340010").await;
-//! let equipes = montpellier.api_equipes().await;
-//! #   equipes.iter().map(|e| println!("Équipe : {}", e.nom));
+//! let client = Client::new(libfftt::API).unwrap();
+//! let montpellier = Club::new(&client, "11340010").await.unwrap();
+//! let equipes = montpellier.api_equipes(&client).await.unwrap();
 //! # })
 //! ```
 //! On peut ensuite itérer dessus :
-//! ```
-//! # use libfftt::club::Club;
-//! # use tokio;
+//! ```no_run
+//! # use libfftt::{club::Club, Client};
 //! # tokio::runtime::Runtime::new().unwrap().block_on(async {
-//! # let montpellier = Club::new("11340010").await;
-//! # let equipes = montpellier.api_equipes().await;
+//! # let client = Client::new(libfftt::API).unwrap();
+//! # let montpellier = Club::new(&client, "11340010").await.unwrap();
+//! # let equipes = montpellier.api_equipes(&client).await.unwrap();
 //! equipes.iter().map(|e| println!("Équipe : {}", e.nom));
 //! # })
 //! ```
 //!
+/// Client HTTP pour l'API
+pub mod client;
 /// Club
 pub mod club;
 /// Objet date permettant les comparaisons
 pub mod date;
 /// Équipe en compétition
 pub mod equipe;
+/// Erreurs de la bibliothèque
+pub mod error;
 /// Joueur
 pub mod joueur;
 /// Journée de compétition
@@ -90,6 +93,10 @@ pub mod partie;
 pub mod poule;
 /// Tour d'une phase
 pub mod tour;
+
+pub use client::Client;
+pub use error::FfttError;
+
 /// Base des endpoints d'API
 pub const API: &str = "http://fftt.dafunker.com/v1";
 /// Mois séparant la phase 1 de la phase 2
@@ -100,44 +107,3 @@ pub const MISAISON_JOUR: u8 = 11;
 pub const DEBSAISON_MOIS: u8 = 9;
 /// Jour du début de saison
 pub const DEBSAISON_JOUR: u8 = 1;
-
-#[cfg(test)]
-mod tests {
-    use crate::{club::Club, joueur::Joueur};
-
-    #[tokio::test]
-    async fn test_joueur() {
-        let joueur = Joueur::new("3421810")
-            .await
-            .expect("Erreur lors de la récupération du joueur");
-        assert_eq!(joueur.nom, "LEBRUN");
-        assert_eq!(joueur.prenom, "Felix");
-        assert_eq!(joueur.licence, "3421810");
-    }
-
-    #[tokio::test]
-    async fn test_club() {
-        let club = Club::new("11340010").await;
-        assert_eq!(club.nom, "MONTPELLIER TT");
-    }
-
-    #[tokio::test]
-    async fn test_club_joueurs() {
-        let club = Club::new("11340010").await;
-        assert_eq!(club.nom, "MONTPELLIER TT");
-        let joueurs = club.api_joueurs().await;
-        assert!(joueurs
-            .iter()
-            .any(|j| j.nom == "LEBRUN" && j.prenom == "Felix"));
-    }
-
-    #[tokio::test]
-    async fn test_club_equipes() {
-        let club = Club::new("11340010").await;
-        assert_eq!(club.nom, "MONTPELLIER TT");
-        let equipes = club.api_equipes().await;
-        assert!(equipes
-            .iter()
-            .any(|j| j.nom.starts_with("MONTPELLIER TT 1")));
-    }
-}

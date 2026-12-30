@@ -4,6 +4,7 @@ use std::str::FromStr;
 use std::{cmp::Ordering, fmt};
 
 use super::{DEBSAISON_JOUR, DEBSAISON_MOIS, MISAISON_JOUR, MISAISON_MOIS};
+use crate::error::FfttError;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Date {
@@ -13,15 +14,19 @@ pub struct Date {
 }
 
 impl FromStr for Date {
-    type Err = ();
+    type Err = FfttError;
 
-    /// Crée une date à partir de la chaîne au format JJ/MM/AA
+    /// Crée une date à partir de la chaîne au format JJ/MM/AAAA
     fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let invalid = || FfttError::InvalidDate(s.to_string());
         let splitted: Vec<&str> = s.split('/').collect();
+        if splitted.len() != 3 {
+            return Err(invalid());
+        }
         Ok(Date {
-            jour: splitted[0].parse().expect("Le jour doit être un nombre"),
-            mois: splitted[1].parse().expect("Le mois doit être un nombre"),
-            annee: splitted[2].parse().expect("L'année doit être un nombre"),
+            jour: splitted[0].parse().map_err(|_| invalid())?,
+            mois: splitted[1].parse().map_err(|_| invalid())?,
+            annee: splitted[2].parse().map_err(|_| invalid())?,
         })
     }
 }
@@ -32,7 +37,7 @@ impl<'de> Deserialize<'de> for Date {
         D: Deserializer<'de>,
     {
         let s: &str = Deserialize::deserialize(deserializer)?;
-        Ok(Date::from_str(s).unwrap())
+        Date::from_str(s).map_err(serde::de::Error::custom)
     }
 }
 
@@ -140,6 +145,15 @@ mod tests {
         assert!(!d.phase2());
         let d = Date::new(2024, 9, 11);
         assert!(!d.phase2());
+    }
+
+    #[test]
+    fn test_from_str_invalide() {
+        assert!("29/11/2024".parse::<Date>().is_ok());
+        assert!("29-11-2024".parse::<Date>().is_err());
+        assert!("29/11".parse::<Date>().is_err());
+        assert!("abc".parse::<Date>().is_err());
+        assert!("29/11/abcd".parse::<Date>().is_err());
     }
 
     #[test]
