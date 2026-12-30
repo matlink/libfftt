@@ -39,7 +39,7 @@ impl Journee {
 
 impl Ord for Journee {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.partial_cmp(other).unwrap()
+        self.date.cmp(&other.date)
     }
 }
 
